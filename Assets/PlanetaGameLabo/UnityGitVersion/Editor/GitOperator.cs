@@ -117,9 +117,11 @@ namespace PlanetaGameLabo.UnityGitVersion.Editor
                 var diff = ExecuteGitCommand("diff HEAD");
 
                 // Add file names and last update datetime of untracked file to difference string because untracked files (newly added files) are not included in the result of "git diff" command.
-                var changeResult = ExecuteGitCommand("status -s -uall --porcelain");
-                var changes = changeResult.Split('\n');
-                var untrackedFilePaths = changes.Where(c => c.StartsWith("??")).Select(c => c.TrimStart('?', ' '));
+                var changes = ExecuteGitCommand("status --porcelain=v1 --untracked-files=all --no-renames -z",
+                    nulTerminatedOutput: true);
+                var untrackedFilePaths = changes.Split('\0')
+                    .Where(entry => entry.StartsWith("?? ", StringComparison.Ordinal))
+                    .Select(entry => entry.Substring(3));
                 // To ensure consistency among machines with different locales, we use UTC as timezone and ISO datetime string. 
                 var untrackedFilePathsWithUpdateTimes = untrackedFilePaths.Select(u =>
                     $"{u}@{new FileInfo(u).LastWriteTimeUtc:yyyy-MM-dd'T'HH:mm:ss'Z'}");
@@ -156,13 +158,14 @@ namespace PlanetaGameLabo.UnityGitVersion.Editor
             }
         }
 
-        private static string ExecuteGitCommand(string arguments, float timeOutSeconds = 10)
+        private static string ExecuteGitCommand(string arguments, float timeOutSeconds = 10,
+            bool nulTerminatedOutput = false)
         {
             try
             {
                 // Use --no-pager option to avoid to wait for user input by pagination.
                 var (standardOutput, standardError, exitCode) =
-                    ExecuteCommand($"git --no-pager {arguments}", timeOutSeconds);
+                    ExecuteCommand($"git --no-pager {arguments}", timeOutSeconds, nulTerminatedOutput);
                 if (exitCode != 0)
                 {
                     throw new GitCommandExecutionError(arguments, exitCode, standardError);
@@ -177,7 +180,7 @@ namespace PlanetaGameLabo.UnityGitVersion.Editor
         }
 
         private static (string standardOutput, string standardError, int exitCode) ExecuteCommand(string command,
-            float timeOutSeconds = 10)
+            float timeOutSeconds = 10, bool nulTerminatedOutput = false)
         {
             // Create a Process object
             using (var process = new System.Diagnostics.Process())
@@ -218,6 +221,10 @@ namespace PlanetaGameLabo.UnityGitVersion.Editor
                 process.StartInfo.RedirectStandardOutput = true;
                 process.StartInfo.RedirectStandardError = true;
                 process.StartInfo.RedirectStandardInput = false;
+                if (nulTerminatedOutput)
+                {
+                    process.StartInfo.StandardOutputEncoding = Encoding.UTF8;
+                }
                 // Prevent to show window
                 process.StartInfo.CreateNoWindow = true;
 
@@ -242,7 +249,8 @@ namespace PlanetaGameLabo.UnityGitVersion.Editor
 
                     standardOutputTask.Wait();
                     standardErrorTask.Wait();
-                    return (standardOutputTask.Result.Replace("\r\n", "\n"),
+                    var standardOutput = standardOutputTask.Result;
+                    return (nulTerminatedOutput ? standardOutput : standardOutput.Replace("\r\n", "\n"),
                         standardErrorTask.Result.Replace("\r\n", "\n"), process.ExitCode);
                 }
             }
