@@ -4,7 +4,7 @@ executors:
   unity:
     working_directory: ~/workspace
     docker:
-      - image: gableroux/unity3d:2019.3.13f1
+      - image: unityci/editor:ubuntu-2019.3.17f1-base-3.2.2
   go:
     working_directory: ~/workspace
     docker:
@@ -24,10 +24,10 @@ jobs:
       - run:
           name: Build unitypackage
           command: |
-            /opt/Unity/Editor/Unity \
+            unity-editor \
               -exportPackage Assets/PlanetaGameLabo UnityGitVersion.unitypackage \
-              -ProjectPath ./ \
-              -batchmode -nographics -logfile unity_build.log -quit
+              -projectPath ./ \
+              -nographics -logFile unity_build.log -quit
       - run:
           name: Create artifact
           command: |
