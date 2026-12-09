@@ -116,12 +116,10 @@ namespace PlanetaGameLabo.UnityGitVersion.Editor
                 // Get a string representing difference between worktree and the last commit.
                 var diff = ExecuteGitCommand("diff HEAD");
 
-                // Add file names and last update datetime of untracked file to difference string because untracked files (newly added files) are not included in the result of "git diff" command.
-                var changes = ExecuteGitCommand("status --porcelain=v1 --untracked-files=all --no-renames -z",
+                // git diff omits untracked files. List them relative to the repository root, as porcelain status did.
+                var untrackedFiles = ExecuteGitCommand("ls-files --others --exclude-standard --full-name -z -- :/",
                     nulTerminatedOutput: true);
-                var untrackedFilePaths = changes.Split('\0')
-                    .Where(entry => entry.StartsWith("?? ", StringComparison.Ordinal))
-                    .Select(entry => entry.Substring(3));
+                var untrackedFilePaths = untrackedFiles.Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
                 // To ensure consistency among machines with different locales, we use UTC as timezone and ISO datetime string. 
                 var untrackedFilePathsWithUpdateTimes = untrackedFilePaths.Select(u =>
                     $"{u}@{new FileInfo(u).LastWriteTimeUtc:yyyy-MM-dd'T'HH:mm:ss'Z'}");
